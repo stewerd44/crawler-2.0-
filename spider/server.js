@@ -11,6 +11,14 @@ db.prepare("UPDATE tasks SET status='queued' WHERE status='running'").run(); // 
 const cancelled = new Set();
 const logs = new Map();
 let busy = false;
+let current = { seq: 0 }, lastViewed = 0;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const clean = (html, url) => '<base href="' + url.replace(/"/g, '%22') + '" target="_blank">' +
+  html.replace(/<(script|iframe|object|embed)[\s\S]*?<\/\1>/gi, '').replace(/<(script|iframe|object|embed)[^>]*>/gi, '').replace(/\son\w+\s*=\s*("[^"]*"|'[^']*')/gi, '');
+const onPage = async p => {
+  current = { seq: current.seq + 1, url: p.url, title: p.title, html: clean(p.html, p.url) };
+  if (Date.now() - lastViewed < 5000) await sleep(4000); // let the viewer watch the page scroll
+};
 
 async function worker() {
   if (busy) return; busy = true;
@@ -24,7 +32,7 @@ async function worker() {
         status = await runTask(JSON.parse(t.spec),
           m => { lg.push(m); if (lg.length % 3 === 0) flush(); },
           u => db.prepare('UPDATE tasks SET pages=?, queued=?, results=COALESCE(?,results) WHERE id=?').run(u.pages, u.queued, u.results ? JSON.stringify(u.results) : null, t.id),
-          () => cancelled.has(t.id));
+          () => cancelled.has(t.id), onPage);
       } catch (e) { status = 'error: ' + e.message; }
       flush();
       db.prepare('UPDATE tasks SET status=? WHERE id=?').run(status, t.id);
@@ -39,6 +47,11 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (req.method === 'GET' && url.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(fs.readFileSync('./public/index.html')); }
   if (req.method === 'GET' && url.pathname === '/api/tasks') return json(res, 200, db.prepare('SELECT * FROM tasks ORDER BY id DESC LIMIT 50').all().map(view));
+  if (req.method === 'GET' && url.pathname === '/api/current') {
+    lastViewed = Date.now();
+    if (url.searchParams.get('seq') == current.seq) return json(res, 200, { seq: current.seq });
+    return json(res, 200, current);
+  }
   if (req.method === 'POST' && url.pathname === '/api/tasks') {
     let body = ''; for await (const c of req) body += c;
     let b; try { b = JSON.parse(body); } catch { return json(res, 400, { error: 'bad json' }); }
