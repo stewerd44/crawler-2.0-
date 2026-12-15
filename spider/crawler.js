@@ -43,7 +43,7 @@ async function fetchPage(url) {
     try { const u = new URL(dec(m[1]), r.url); if (/^https?:$/.test(u.protocol)) links.push({ url: u.href, text: dec(m[2].replace(/<[^>]+>/g, '')).trim() }); } catch {}
   }
   const text = dec(html.replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
-  return { url: r.url, title, text, links };
+  return { url: r.url, title, text, links, html };
 }
 
 const words = s => s.toLowerCase().split(/[^a-z0-9@.\-_]+/).filter(w => w.length > 2);
@@ -68,7 +68,7 @@ function score(link, task) {
   return task.terms.reduce((a, t) => a + (s.includes(t) ? 1 : 0), 0);
 }
 
-export async function runTask(task, log, update, isCancelled) {
+export async function runTask(task, log, update, isCancelled, onPage = async () => {}) {
   const start = Date.now();
   const frontier = []; // {url, depth, pri}
   const seen = new Set();
@@ -95,6 +95,7 @@ export async function runTask(task, log, update, isCancelled) {
     try { page = await fetchPage(url); } catch (e) { log(`fail ${url} (${e.message})`); continue; }
     if (!page) { log(`skip ${url}`); continue; }
     pages++;
+    await onPage(page);
     const snip = match(page, task);
     if (snip) {
       found.push({ url: page.url, title: page.title, snippet: snip });
