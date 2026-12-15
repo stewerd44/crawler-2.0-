@@ -12,7 +12,7 @@ async function allowed(u) {
   if (!robotsCache.has(origin)) {
     let rules = [];
     try {
-      const r = await fetch(origin + '/robots.txt', { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(5000) });
+      const r = await fetch(origin + '/robots.txt', { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(3000) });
       if (r.ok) {
         let applies = false;
         for (const line of (await r.text()).split('\n')) {
@@ -33,7 +33,7 @@ async function fetchPage(url) {
   const wait = (lastHit.get(host) || 0) + 1000 - Date.now();
   if (wait > 0) await sleep(wait);
   lastHit.set(host, Date.now());
-  const r = await fetch(url, { headers: { 'user-agent': UA, accept: 'text/html,text/plain' }, redirect: 'follow', signal: AbortSignal.timeout(12000) });
+  const r = await fetch(url, { headers: { 'user-agent': UA, accept: 'text/html,text/plain' }, redirect: 'follow', signal: AbortSignal.timeout(6000) });
   const type = r.headers.get('content-type') || '';
   if (!r.ok || !/text\/(html|plain)|xhtml/.test(type)) return null;
   const html = (await r.text()).slice(0, 1_500_000);
@@ -45,6 +45,10 @@ async function fetchPage(url) {
   const text = dec(html.replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
   return { url: r.url, title, text, links, html };
 }
+
+const norm = u => { try { const x = new URL(u); x.hash = ''; x.hostname = x.hostname.toLowerCase();
+  for (const k of [...x.searchParams.keys()]) if (/^(utm_|fbclid|gclid|ref$|ref_)/i.test(k)) x.searchParams.delete(k);
+  if (x.pathname.length > 1) x.pathname = x.pathname.replace(/\/+$/, ''); return x.href; } catch { return u; } };
 
 const words = s => s.toLowerCase().split(/[^a-z0-9@.\-_]+/).filter(w => w.length > 2);
 
@@ -71,13 +75,13 @@ function score(link, task) {
 export async function runTask(task, log, update, isCancelled, onPage = async () => {}) {
   const start = Date.now();
   const frontier = []; // {url, depth, pri}
-  const seen = new Set();
+  const seen = new Set(), seenContent = new Set();
   const core = task.query.replace(/\b(who|what|where|when|how|why|is|are|was|the|a|an|of|to|find|me|please|do|does)\b/gi, ' ').replace(/\s+/g, ' ').trim();
   const queries = [...new Set([task.query, core, ...task.terms.map(t => `${core} ${t}`), `"${task.query}"`, ...task.terms.map(t => `"${t}"`)])].filter(Boolean);
   let pages = 0, nq = 0;
   const found = [];
   const limitHit = () => pages >= task.maxPages ? 'page limit' : Date.now() - start > task.maxSeconds * 1000 ? 'time limit' : null;
-  const add = (url, depth, pri) => { const k = url.split('#')[0]; if (!seen.has(k)) { seen.add(k); frontier.push({ url: k, depth, pri }); } };
+  const add = (url, depth, pri) => { const k = norm(url); if (!seen.has(k)) { seen.add(k); frontier.push({ url: k, depth, pri }); } };
 
   while (true) {
     if (isCancelled()) return 'cancelled';
@@ -94,6 +98,9 @@ export async function runTask(task, log, update, isCancelled, onPage = async () 
     let page;
     try { page = await fetchPage(url); } catch (e) { log(`fail ${url} (${e.message})`); continue; }
     if (!page) { log(`skip ${url}`); continue; }
+    const fin = norm(page.url), sig = page.title + '|' + page.text.slice(0, 2000);
+    if (seen.has(fin) && fin !== norm(url) || seenContent.has(sig)) { log(`dup ${url}`); continue; }
+    seen.add(fin); seenContent.add(sig);
     pages++;
     await onPage(page);
     const snip = match(page, task);

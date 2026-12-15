@@ -14,10 +14,10 @@ let busy = false;
 let current = { seq: 0 }, lastViewed = 0;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const clean = (html, url) => '<base href="' + url.replace(/"/g, '%22') + '" target="_blank">' +
-  html.replace(/<(script|iframe|object|embed)[\s\S]*?<\/\1>/gi, '').replace(/<(script|iframe|object|embed)[^>]*>/gi, '').replace(/\son\w+\s*=\s*("[^"]*"|'[^']*')/gi, '');
+  html.slice(0, 600000).replace(/<(script|iframe|object|embed)[\s\S]*?<\/\1>/gi, '').replace(/<(script|iframe|object|embed)[^>]*>/gi, '').replace(/\son\w+\s*=\s*("[^"]*"|'[^']*')/gi, '');
 const onPage = async p => {
   current = { seq: current.seq + 1, url: p.url, title: p.title, at: Date.now(), html: clean(p.html, p.url) };
-  if (Date.now() - lastViewed < 5000) await sleep(2500); // let the viewer watch the page scroll
+  if (Date.now() - lastViewed < 5000) await sleep(2000); // let the viewer watch the page scroll
 };
 
 async function worker() {
