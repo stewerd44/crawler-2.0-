@@ -16,8 +16,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const clean = (html, url) => '<base href="' + url.replace(/"/g, '%22') + '" target="_blank">' +
   html.replace(/<(script|iframe|object|embed)[\s\S]*?<\/\1>/gi, '').replace(/<(script|iframe|object|embed)[^>]*>/gi, '').replace(/\son\w+\s*=\s*("[^"]*"|'[^']*')/gi, '');
 const onPage = async p => {
-  current = { seq: current.seq + 1, url: p.url, title: p.title, html: clean(p.html, p.url) };
-  if (Date.now() - lastViewed < 5000) await sleep(4000); // let the viewer watch the page scroll
+  current = { seq: current.seq + 1, url: p.url, title: p.title, at: Date.now(), html: clean(p.html, p.url) };
+  if (Date.now() - lastViewed < 5000) await sleep(2500); // let the viewer watch the page scroll
 };
 
 async function worker() {
@@ -49,8 +49,8 @@ http.createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/api/tasks') return json(res, 200, db.prepare('SELECT * FROM tasks ORDER BY id DESC LIMIT 50').all().map(view));
   if (req.method === 'GET' && url.pathname === '/api/current') {
     lastViewed = Date.now();
-    if (url.searchParams.get('seq') == current.seq) return json(res, 200, { seq: current.seq });
-    return json(res, 200, current);
+    if (url.searchParams.get('seq') == current.seq) return json(res, 200, { seq: current.seq, age: Date.now() - (current.at || 0) });
+    return json(res, 200, { ...current, age: Date.now() - (current.at || 0) });
   }
   if (req.method === 'POST' && url.pathname === '/api/tasks') {
     let body = ''; for await (const c of req) body += c;
