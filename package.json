@@ -1,0 +1,7 @@
+{
+  "name": "crawler-2-spider",
+  "private": true,
+  "description": "Root manifest so Railway builds the Node spider in spider/ instead of the Java crawler4j library.",
+  "scripts": { "start": "cd spider && node --no-warnings server.js" },
+  "engines": { "node": ">=24" }
+}
