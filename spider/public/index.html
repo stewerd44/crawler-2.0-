@@ -11,6 +11,7 @@ pre{max-height:140px;overflow:auto;font-size:12px;color:#888;white-space:pre-wra
 #live{position:fixed;inset:0;z-index:10;background:#0f1115;display:none;flex-direction:column}#bar{display:flex;gap:10px;align-items:center;padding:8px 12px;background:#1a1d24;font-size:13px}#lu{flex:1;color:#888;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#fr{flex:1;width:100%;border:0;background:#fff}
 </style>
 <h1>🕷 Spider</h1><button id="power" onclick="togglePower()" style="font-size:16px;padding:8px 16px;cursor:pointer">…</button>
+<a href=/api/export download style="color:#8ab4ff;margin-left:12px">Download all results</a>
 <form id=f>
 <div class=full><label>What to search for</label><input name=query class=full style=width:100% required placeholder="e.g. who founded railway.com"></div>
 <div class=full><label>Must appear on the page (comma separated, optional — defaults to the query words)</label><input name=lookFor style=width:100%></div>
@@ -35,7 +36,7 @@ async function cancel(id){await fetch(`/api/tasks/${id}/cancel`,{method:'POST'})
 async function load(){const ts=await (await fetch('/api/tasks')).json();
 list.innerHTML=ts.map(t=>`<div class=t><b>#${t.id} ${esc(t.query)}</b> <span class="st ${t.status.split(':')[0]}">${esc(t.status)}</span>
 ${['queued','running'].includes(t.status)?`<button class=s onclick=cancel(${t.id})>cancel</button>`:''}
-<div style="font-size:12px;color:#888">${t.pages} pages read · ${t.queued} queued</div>
+${t.results.length?`<a class=s href=/api/export/${t.id} download style="font-size:12px;color:#8ab4ff">download</a>`:''}<div style="font-size:12px;color:#888">${t.pages} pages read · ${t.queued} queued</div>
 ${t.results.map(r=>`<div class=r><a href="${esc(r.url)}" target=_blank>${esc(r.title||r.url)}</a><p>${esc(r.snippet)}</p></div>`).join('')}
 <details><summary style="font-size:12px;color:#888">log</summary><pre>${esc(t.log.join('\n'))}</pre></details></div>`).join('')}
 let seq=0,raf,dismissed=false;x.onclick=()=>{dismissed=true;live_.style.display='none'};const live_=document.getElementById('live');
