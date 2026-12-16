@@ -8,7 +8,7 @@ button{background:#7c5cff;border:0;cursor:pointer}button.s{background:#2a2e38;pa
 .found{background:#1f6f3f}.running{background:#3b5bdb}.gave_up,.error{background:#8a3b3b}
 .r{border-left:3px solid #1f6f3f;padding-left:10px;margin:10px 0}.r a{color:#8ab4ff}.r p{margin:4px 0;color:#aaa;font-size:13px}
 pre{max-height:140px;overflow:auto;font-size:12px;color:#888;white-space:pre-wrap}label{font-size:12px;color:#999}
-#live{position:fixed;inset:0;z-index:10;background:#0f1115;display:none;flex-direction:column}#bar{display:flex;gap:10px;align-items:center;padding:8px 12px;background:#1a1d24;font-size:13px}#lu{flex:1;color:#888;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#fr{flex:1;width:100%;border:0;background:#fff}
+#live{position:fixed;inset:0;z-index:10;background:#0f1115;display:none;flex-direction:column}#bar{display:flex;gap:10px;align-items:center;padding:8px 12px;background:#1a1d24;font-size:13px}#lu{flex:1;color:#888;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#stage{flex:1;position:relative;overflow:hidden}#fr{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}#sp{position:absolute;inset:0;pointer-events:none;z-index:2}
 </style>
 <h1>🕷 Spider</h1>
 <form id=f>
@@ -20,7 +20,7 @@ pre{max-height:140px;overflow:auto;font-size:12px;color:#888;white-space:pre-wra
 <label class=full><input type=checkbox name=all> Keep going after the first match (collect all)</label>
 <button class=full>Start task</button></form>
 <div id=live><div id=bar><b>🕷 Crawling</b> <span id=lu></span><button class=s id=x type=button>hide</button></div>
-<iframe id=fr sandbox="allow-same-origin"></iframe></div>
+<div id=stage><iframe id=fr sandbox="allow-same-origin"></iframe><svg id=sp width=100% height=100%></svg></div></div>
 <div id=list></div>
 <script>
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -34,8 +34,35 @@ ${['queued','running'].includes(t.status)?`<button class=s onclick=cancel(${t.id
 ${t.results.map(r=>`<div class=r><a href="${esc(r.url)}" target=_blank>${esc(r.title||r.url)}</a><p>${esc(r.snippet)}</p></div>`).join('')}
 <details><summary style="font-size:12px;color:#888">log</summary><pre>${esc(t.log.join('\n'))}</pre></details></div>`).join('')}
 let seq=0,raf,dismissed=false;x.onclick=()=>{dismissed=true;live_.style.display='none'};const live_=document.getElementById('live');
-function scroll(){cancelAnimationFrame(raf);const d=fr.contentDocument&&fr.contentDocument.scrollingElement;if(!d)return;d.scrollTop=0;
-(function step(){const e=fr.contentDocument&&fr.contentDocument.scrollingElement;if(!e)return;if(e.scrollTop+e.clientHeight<e.scrollHeight-1){e.scrollTop+=8;raf=requestAnimationFrame(step)}})()}
+const NS='http://www.w3.org/2000/svg',mk=(n,a)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);sp.appendChild(e);return e};
+const legs=[...Array(8)].map((_,i)=>mk('polyline',{fill:'none',stroke:'#111','stroke-width':2.5,'stroke-linecap':'round','stroke-linejoin':'round'}));
+const abd=mk('ellipse',{rx:13,ry:16,fill:'#2b1d4f',stroke:'#7c5cff','stroke-width':2}),hd=mk('circle',{r:8,fill:'#3a2a6a',stroke:'#7c5cff','stroke-width':2});
+const eyes=[-3,3].map(dx=>mk('circle',{r:1.8,fill:'#ff4d6d'}));
+function hit(doc,n,x,y){const t=n.data,re=/[A-Za-z0-9\u00C0-\uFFFF]{2,}/g;let m,c=0;
+while((m=re.exec(t))&&c++<400){const w=doc.createRange();w.setStart(n,m.index);w.setEnd(n,m.index+m[0].length);
+for(const b of w.getClientRects())if(x>=b.left-1&&x<=b.right+1&&y>=b.top-1&&y<=b.bottom+1){
+const s=doc.createElement('span');s.className='hl';s.style.cssText='background:#ffe14d;color:#000;border-radius:3px;box-shadow:0 0 0 2px #ffe14d,0 0 10px 3px #ffb300';
+w.surroundContents(s);setTimeout(()=>{if(s.parentNode)s.replaceWith(...s.childNodes)},2000);return true}}return false}
+function wordAt(doc,x,y){const el=doc.elementFromPoint(x,y);if(!el||el===doc.body||el===doc.documentElement||el.closest('.hl,script,style'))return;
+const tw=doc.createTreeWalker(el,4);let n,k=0;while((n=tw.nextNode())&&k++<60){if(n.parentNode.closest('.hl,script,style'))continue;if(hit(doc,n,x,y))return true}}
+let run=0;
+function scroll(){const my=++run,doc=fr.contentDocument,el=doc&&doc.scrollingElement;if(!el)return;el.scrollTop=0;
+const W=()=>stage.clientWidth,H=()=>stage.clientHeight,ROW=34,SPEED=380;
+let x=40,y=50,dir=1,target=0,last=performance.now(),ph=0,tick=0,done=0;
+(function step(now){if(my!==run)return;const dt=Math.min(now-last,50)/1000;last=now;
+if(target>el.scrollTop)el.scrollTop=Math.min(target,el.scrollTop+520*dt);
+else{x+=dir*SPEED*dt;ph+=dt*14;
+if(x>W()-40||x<40){x=Math.max(40,Math.min(W()-40,x));dir=-dir;
+if(y+ROW<H()*0.6)y+=ROW;else if(el.scrollTop+el.clientHeight<el.scrollHeight-2)target=el.scrollTop+ROW*2;else if(y+ROW<H()-50)y+=ROW;else done=1}}
+if(done&&Math.abs(x-W()/2)<8){abd.style.display=hd.style.display='none';legs.forEach(l=>l.style.display='none');eyes.forEach(e=>e.style.display='none');return}
+const bob=Math.sin(ph*2)*2;abd.setAttribute('cx',x-dir*14);abd.setAttribute('cy',y+bob);hd.setAttribute('cx',x+dir*8);hd.setAttribute('cy',y+bob);
+eyes.forEach((e,i)=>{e.setAttribute('cx',x+dir*12);e.setAttribute('cy',y+bob+(i?3:-3))});
+abd.style.display=hd.style.display='';eyes.forEach(e=>e.style.display='');
+const tips=[];legs.forEach((l,i)=>{const side=i<4?-1:1,k=i%4,ox=x+(k-1.5)*9,sw=Math.sin(ph+k*1.6+(side>0?Math.PI:0));
+const tx=ox+(k-1.5)*14+sw*9,ty=y+bob+side*(34+Math.abs(k-1.5)*3);const kx=ox+(k-1.5)*10,ky=y+bob+side*16;
+l.style.display='';l.setAttribute('points',`${ox},${y+bob} ${kx},${ky} ${tx},${ty}`);tips.push([tx,ty])});
+if(++tick%3==0)for(const [tx,ty] of tips)for(const [ax,ay] of [[0,0],[7,0],[-7,0],[0,7],[0,-7],[15,0],[-15,0],[0,15],[0,-15]])try{if(wordAt(doc,tx+ax,ty+ay))break}catch{}
+requestAnimationFrame(step)})(last)}
 fr.onload=()=>setTimeout(scroll,150);
 async function live(){if(dismissed||document.hidden)return;try{const c=await (await fetch('/api/current?seq='+seq)).json();
 live_.style.display=c.seq&&c.age<8000?'flex':'none';
