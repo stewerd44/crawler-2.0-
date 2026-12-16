@@ -57,8 +57,8 @@ http.createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/api/tasks') return json(res, 200, db.prepare('SELECT * FROM tasks ORDER BY id DESC LIMIT 50').all().map(view));
   if (req.method === 'GET' && url.pathname === '/api/current') {
     lastViewed = Date.now();
-    if (url.searchParams.get('seq') == current.seq) return json(res, 200, { seq: current.seq, age: Date.now() - (current.at || 0) });
-    return json(res, 200, { ...current, age: Date.now() - (current.at || 0) });
+    if (url.searchParams.get('seq') == current.seq) return json(res, 200, { seq: current.seq, running: busy, age: Date.now() - (current.at || 0) });
+    return json(res, 200, { ...current, running: busy, age: Date.now() - (current.at || 0) });
   }
   const ex = url.pathname.match(/^\/api\/export(?:\/(\d+))?$/);
   if (req.method === 'GET' && ex) {
