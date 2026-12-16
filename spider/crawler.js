@@ -77,7 +77,8 @@ export async function runTask(task, log, update, isCancelled, onPage = async () 
   let pages = 0, nq = 0;
   const found = [];
   const limitHit = () => pages >= task.maxPages ? 'page limit' : Date.now() - start > task.maxSeconds * 1000 ? 'time limit' : null;
-  const add = (url, depth, pri) => { const k = url.split('#')[0]; if (!seen.has(k)) { seen.add(k); frontier.push({ url: k, depth, pri }); } };
+  const SOCIAL = /(^|\.)(facebook|fb|instagram|twitter|x|reddit|tiktok|snapchat|pinterest|linkedin|threads|tumblr|discord|whatsapp|telegram|youtube|youtu)\.(com|me|be|net|gg|org)$/i;
+  const add = (url, depth, pri) => { const k = url.split('#')[0]; try { if (SOCIAL.test(new URL(k).hostname)) return; } catch { return; } if (!seen.has(k)) { seen.add(k); frontier.push({ url: k, depth, pri }); } };
 
   while (true) {
     if (isCancelled()) return 'cancelled';
