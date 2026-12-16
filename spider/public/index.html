@@ -10,7 +10,7 @@ button{background:#7c5cff;border:0;cursor:pointer}button.s{background:#2a2e38;pa
 pre{max-height:140px;overflow:auto;font-size:12px;color:#888;white-space:pre-wrap}label{font-size:12px;color:#999}
 #live{position:fixed;inset:0;z-index:10;background:#0f1115;display:none;flex-direction:column}#bar{display:flex;gap:10px;align-items:center;padding:8px 12px;background:#1a1d24;font-size:13px}#lu{flex:1;color:#888;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#fr{flex:1;width:100%;border:0;background:#fff}
 </style>
-<h1>🕷 Spider</h1>
+<h1>🕷 Spider</h1><button id="power" onclick="togglePower()" style="font-size:16px;padding:8px 16px;cursor:pointer">…</button>
 <form id=f>
 <div class=full><label>What to search for</label><input name=query class=full style=width:100% required placeholder="e.g. who founded railway.com"></div>
 <div class=full><label>Must appear on the page (comma separated, optional — defaults to the query words)</label><input name=lookFor style=width:100%></div>
@@ -23,6 +23,10 @@ pre{max-height:140px;overflow:auto;font-size:12px;color:#888;white-space:pre-wra
 <iframe id=fr sandbox="allow-same-origin"></iframe></div>
 <div id=list></div>
 <script>
+async function showPower(p){const b=document.getElementById('power');b.textContent=p.on?'Crawler ON — click to turn off':'Crawler OFF — click to turn on';b.style.background=p.on?'#2e7d32':'#b71c1c';b.style.color='#fff';b.style.border='0';b.style.borderRadius='6px'}
+async function togglePower(){showPower(await (await fetch('/api/power',{method:'POST'})).json())}
+fetch('/api/power').then(r=>r.json()).then(showPower);
+
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 f.onsubmit=async e=>{e.preventDefault();dismissed=false;const d=Object.fromEntries(new FormData(f));d.stopOnFirst=!d.all;
 const r=await fetch('/api/tasks',{method:'POST',body:JSON.stringify(d)});if(!r.ok)alert((await r.json()).error);load()};

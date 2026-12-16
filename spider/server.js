@@ -8,6 +8,8 @@ const db = new DatabaseSync(DB);
 db.exec(`CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY AUTOINCREMENT, spec TEXT, status TEXT, pages INTEGER DEFAULT 0, queued INTEGER DEFAULT 0, results TEXT DEFAULT '[]', log TEXT DEFAULT '[]', created INTEGER);`);
 db.prepare("UPDATE tasks SET status='queued' WHERE status='running'").run(); // resume after restart
 
+db.exec('CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT)');
+let on = (db.prepare("SELECT v FROM settings WHERE k='on'").get() || { v: '1' }).v === '1';
 const cancelled = new Set();
 const logs = new Map();
 let busy = false;
@@ -23,7 +25,7 @@ const onPage = async p => {
 async function worker() {
   if (busy) return; busy = true;
   try {
-    for (let t; (t = db.prepare("SELECT * FROM tasks WHERE status='queued' ORDER BY id LIMIT 1").get());) {
+    for (let t; on && (t = db.prepare("SELECT * FROM tasks WHERE status='queued' ORDER BY id LIMIT 1").get());) {
       db.prepare("UPDATE tasks SET status='running' WHERE id=?").run(t.id);
       const lg = []; logs.set(t.id, lg);
       const flush = () => db.prepare('UPDATE tasks SET log=? WHERE id=?').run(JSON.stringify(lg.slice(-60)), t.id);
@@ -32,7 +34,7 @@ async function worker() {
         status = await runTask(JSON.parse(t.spec),
           m => { lg.push(m); if (lg.length % 3 === 0) flush(); },
           u => db.prepare('UPDATE tasks SET pages=?, queued=?, results=COALESCE(?,results) WHERE id=?').run(u.pages, u.queued, u.results ? JSON.stringify(u.results) : null, t.id),
-          () => cancelled.has(t.id), onPage);
+          () => cancelled.has(t.id) || !on, onPage);
       } catch (e) { status = 'error: ' + e.message; }
       flush();
       db.prepare('UPDATE tasks SET status=? WHERE id=?').run(status, t.id);
@@ -51,6 +53,13 @@ http.createServer(async (req, res) => {
     lastViewed = Date.now();
     if (url.searchParams.get('seq') == current.seq) return json(res, 200, { seq: current.seq, age: Date.now() - (current.at || 0) });
     return json(res, 200, { ...current, age: Date.now() - (current.at || 0) });
+  }
+  if (url.pathname === '/api/power') {
+    if (req.method === 'POST') {
+      on = !on; db.prepare("INSERT OR REPLACE INTO settings(k,v) VALUES('on',?)").run(on ? '1' : '0');
+      if (on) worker();
+    }
+    return json(res, 200, { on });
   }
   if (req.method === 'POST' && url.pathname === '/api/tasks') {
     let body = ''; for await (const c of req) body += c;
