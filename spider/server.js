@@ -1,10 +1,12 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import zlib from 'node:zlib';
 import { runTask } from './crawler.js';
 
 const DB = process.env.DB_PATH || './spider.db';
 const db = new DatabaseSync(DB);
+db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;');
 db.exec(`CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY AUTOINCREMENT, spec TEXT, status TEXT, pages INTEGER DEFAULT 0, queued INTEGER DEFAULT 0, results TEXT DEFAULT '[]', log TEXT DEFAULT '[]', created INTEGER);`);
 db.prepare("UPDATE tasks SET status='queued' WHERE status='running'").run(); // resume after restart
 
@@ -43,17 +45,24 @@ async function worker() {
   } finally { busy = false; }
 }
 
-const json = (res, code, o) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
+const INDEX = fs.readFileSync('./public/index.html');
+const json = (res, code, o, req) => {
+  const body = JSON.stringify(o);
+  if (req && body.length > 1024 && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+    res.writeHead(code, { 'content-type': 'application/json', 'content-encoding': 'gzip' }); return res.end(zlib.gzipSync(body, { level: 3 }));
+  }
+  res.writeHead(code, { 'content-type': 'application/json' }); res.end(body);
+};
 const view = r => ({ id: r.id, ...JSON.parse(r.spec), status: r.status, pages: r.pages, queued: r.queued, results: JSON.parse(r.results), log: JSON.parse(r.log), created: r.created });
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
-  if (req.method === 'GET' && url.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(fs.readFileSync('./public/index.html')); }
-  if (req.method === 'GET' && url.pathname === '/api/tasks') return json(res, 200, db.prepare('SELECT * FROM tasks ORDER BY id DESC LIMIT 50').all().map(view));
+  if (req.method === 'GET' && url.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(INDEX); }
+  if (req.method === 'GET' && url.pathname === '/api/tasks') return json(res, 200, db.prepare('SELECT * FROM tasks ORDER BY id DESC LIMIT 25').all().map(view), req);
   if (req.method === 'GET' && url.pathname === '/api/current') {
     lastViewed = Date.now();
     if (url.searchParams.get('seq') == current.seq) return json(res, 200, { seq: current.seq, age: Date.now() - (current.at || 0) });
-    return json(res, 200, { ...current, age: Date.now() - (current.at || 0) });
+    return json(res, 200, { ...current, age: Date.now() - (current.at || 0) }, req);
   }
   if (req.method === 'POST' && url.pathname === '/api/viewed') { ackSeq = Math.max(ackSeq, +url.searchParams.get('seq') || 0); return json(res, 200, { ok: true }); }
   if (req.method === 'POST' && url.pathname === '/api/tasks') {

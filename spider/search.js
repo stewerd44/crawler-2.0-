@@ -3,7 +3,7 @@ const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari
 const dec = s => s.replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>');
 const strip = s => dec(s.replace(/<[^>]+>/g,'')).trim();
 
-async function get(url, ms = 12000) {
+async function get(url, ms = 6000) {
   const r = await fetch(url, { headers: { 'user-agent': UA, 'accept-language': 'en' }, signal: AbortSignal.timeout(ms) });
   return { status: r.status, text: await r.text() };
 }
@@ -55,9 +55,9 @@ async function stack(q) {
 
 // Order matters: structured free APIs first (reliable), scraped engines after (often blocked/noisy from datacenter IPs).
 export async function search(q) {
+  // Run every provider at once; keep the listed order so the reliable APIs still rank first.
+  const results = await Promise.allSettled([wikipedia, hn, stack, github, bing, ddg].map(p => p(q)));
   const seen = new Set(), out = [];
-  for (const p of [wikipedia, hn, stack, github, bing, ddg]) {
-    try { for (const r of await p(q)) if (!seen.has(r.url)) { seen.add(r.url); out.push(r); } } catch {}
-  }
+  for (const r of results) if (r.status === 'fulfilled') for (const x of r.value) if (!seen.has(x.url)) { seen.add(x.url); out.push(x); }
   return out;
 }

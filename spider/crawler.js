@@ -83,40 +83,50 @@ export async function runTask(task, log, update, isCancelled, onPage = async () 
   const limitHit = () => pages >= task.maxPages ? 'page limit' : Date.now() - start > task.maxSeconds * 1000 ? 'time limit' : null;
   const add = (url, depth, pri) => { const k = norm(url); if (!seen.has(k)) { seen.add(k); frontier.push({ url: k, depth, pri }); } };
 
+  // Pop the best-scored frontier entry (linear scan; the frontier can hold thousands).
+  const pop = () => { let bi = 0; for (let i = 1; i < frontier.length; i++) if (frontier[i].pri > frontier[bi].pri) bi = i;
+    const it = frontier[bi]; frontier[bi] = frontier[frontier.length - 1]; frontier.pop(); return it; };
+  const launch = it => ({ ...it, p: fetchPage(it.url).then(page => ({ page }), error => ({ error })) });
+  let ahead = null; // next page already downloading while the viewer watches the current one
+
   while (true) {
     if (isCancelled()) return 'cancelled';
     const lim = limitHit(); if (lim) return found.length ? 'found' : 'gave_up: ' + lim;
-    if (!frontier.length) {
-      if (nq >= queries.length) return found.length ? 'found' : 'gave_up: exhausted';
-      const q = queries[nq++]; log(`search: ${q}`);
-      for (const r of await search(q)) add(r.url, 0, 100);
-      update({ pages, queued: frontier.length });
-      if (!frontier.length) continue;
+    if (!ahead) {
+      if (!frontier.length) {
+        if (nq >= queries.length) return found.length ? 'found' : 'gave_up: exhausted';
+        const q = queries[nq++]; log(`search: ${q}`);
+        for (const r of await search(q)) add(r.url, 0, 100);
+        update({ pages, queued: frontier.length });
+        if (!frontier.length) continue;
+      }
+      ahead = launch(pop());
     }
-    frontier.sort((a, b) => b.pri - a.pri);
-    const { url, depth } = frontier.shift();
-    let page;
-    try { page = await fetchPage(url); } catch (e) { log(`fail ${url} (${e.message})`); continue; }
+    const { url, depth } = ahead, { page, error } = await ahead.p; ahead = null;
+    if (error) { log(`fail ${url} (${error.message})`); continue; }
     if (!page) { log(`skip ${url}`); continue; }
     const fin = norm(page.url), sig = page.title + '|' + page.text.slice(0, 2000);
     if (seen.has(fin) && fin !== norm(url) || seenContent.has(sig)) { log(`dup ${url}`); continue; }
     seen.add(fin); seenContent.add(sig);
     pages++;
-    await onPage(page);
     const snip = match(page, task);
+    let stop = false;
     if (snip) {
       found.push({ url: page.url, title: page.title, snippet: snip });
       log(`FOUND at ${page.url}`);
       update({ pages, queued: frontier.length, results: found });
-      if (task.stopOnFirst) return 'found';
+      stop = task.stopOnFirst;
     } else log(`read ${page.url}`);
-    if (depth < task.maxDepth) {
+    if (!stop && depth < task.maxDepth) {
       const host = new URL(page.url).host;
-      for (const l of page.links) {
-        const sc = score(l, task);
-        if (sc > 0 || new URL(l.url).host === host) add(l.url, depth + 1, sc * 10 - depth * 3 + (new URL(l.url).host === host ? 1 : 0));
+      for (const l of page.links.slice(0, 300)) {
+        const same = new URL(l.url).host === host, sc = score(l, task);
+        if ((sc > 0 || same) && frontier.length < 4000) add(l.url, depth + 1, sc * 10 - depth * 3 + (same ? 1 : 0));
       }
     }
+    if (!stop && frontier.length && pages < task.maxPages && !isCancelled()) ahead = launch(pop()); // overlap download with the viewer
     update({ pages, queued: frontier.length });
+    await onPage(page);
+    if (stop) return 'found';
   }
 }
