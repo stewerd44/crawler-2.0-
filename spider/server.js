@@ -60,6 +60,14 @@ http.createServer(async (req, res) => {
     if (url.searchParams.get('seq') == current.seq) return json(res, 200, { seq: current.seq, age: Date.now() - (current.at || 0) });
     return json(res, 200, { ...current, age: Date.now() - (current.at || 0) });
   }
+  const ex = url.pathname.match(/^\/api\/export(?:\/(\d+))?$/);
+  if (req.method === 'GET' && ex) {
+    const rows = (ex[1] ? db.prepare('SELECT * FROM tasks WHERE id=?').all(+ex[1]) : db.prepare('SELECT * FROM tasks ORDER BY id').all()).map(view);
+    const md = rows.map(t => `# #${t.id} ${t.query} (${t.status}, ${new Date(t.created).toISOString()})\n\n` +
+      (t.results.length ? t.results.map(r => `- ${r.title || r.url}\n  ${r.url}\n  ${r.snippet}\n`).join('\n') : 'Nothing found.\n')).join('\n');
+    res.writeHead(200, { 'content-type': 'text/markdown; charset=utf-8', 'content-disposition': 'attachment; filename="crawler-results.md"' });
+    return res.end(md);
+  }
   if (url.pathname === '/api/power') {
     if (req.method === 'POST') {
       on = !on; db.prepare("INSERT OR REPLACE INTO settings(k,v) VALUES('on',?)").run(on ? '1' : '0');
