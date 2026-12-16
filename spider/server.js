@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { runTask } from './crawler.js';
+import { appendToDoc } from './gdoc.js';
 
 const DB = process.env.DB_PATH || './spider.db';
 const db = new DatabaseSync(DB);
@@ -36,6 +37,11 @@ async function worker() {
           u => db.prepare('UPDATE tasks SET pages=?, queued=?, results=COALESCE(?,results) WHERE id=?').run(u.pages, u.queued, u.results ? JSON.stringify(u.results) : null, t.id),
           () => cancelled.has(t.id) || !on, onPage);
       } catch (e) { status = 'error: ' + e.message; }
+      const spec = JSON.parse(t.spec);
+      if (spec.doc && status !== 'cancelled') {
+        try { await appendToDoc(spec.doc, spec, JSON.parse(db.prepare('SELECT results FROM tasks WHERE id=?').get(t.id).results), status); lg.push('Saved to Google Doc'); }
+        catch (e) { lg.push('Google Doc failed: ' + e.message); }
+      }
       flush();
       db.prepare('UPDATE tasks SET status=? WHERE id=?').run(status, t.id);
     }
@@ -66,7 +72,7 @@ http.createServer(async (req, res) => {
     let b; try { b = JSON.parse(body); } catch { return json(res, 400, { error: 'bad json' }); }
     const query = String(b.query || '').trim(); if (!query) return json(res, 400, { error: 'query required' });
     const terms = String(b.lookFor || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-    const spec = { query, terms: terms.length ? terms : [], regex: b.regex ? String(b.regex) : '', stopOnFirst: b.stopOnFirst !== false,
+    const spec = { query, doc: String(b.doc || '').trim(), terms: terms.length ? terms : [], regex: b.regex ? String(b.regex) : '', stopOnFirst: b.stopOnFirst !== false,
       maxPages: Math.min(+b.maxPages || 60, 500), maxSeconds: Math.min(+b.maxSeconds || 180, 3600), maxDepth: Math.min(Number.isFinite(+b.maxDepth) && b.maxDepth !== undefined && b.maxDepth !== '' ? +b.maxDepth : 2, 4) };
     if (spec.regex) try { new RegExp(spec.regex); } catch { return json(res, 400, { error: 'invalid regex' }); }
     if (!spec.terms.length && !spec.regex) spec.terms = query.toLowerCase().split(/\s+/).filter(w => w.length > 2);
