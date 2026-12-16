@@ -42,7 +42,7 @@ function scroll(){cancelAnimationFrame(raf);const d=fr.contentDocument&&fr.conte
 (function step(){const e=fr.contentDocument&&fr.contentDocument.scrollingElement;if(!e)return;if(e.scrollTop+e.clientHeight<e.scrollHeight-1){e.scrollTop+=8;raf=requestAnimationFrame(step)}})()}
 fr.onload=()=>setTimeout(scroll,150);
 async function live(){if(dismissed)return;try{const c=await (await fetch('/api/current?seq='+seq)).json();
-live_.style.display=c.seq&&c.age<8000?'flex':'none';
+live_.style.display=c.seq&&(c.running||c.age<8000)?'flex':'none';
 if(c.seq&&c.seq!==seq&&c.html){seq=c.seq;lu.textContent=c.url;fr.srcdoc=c.html}}catch{}}
 live();setInterval(live,700);
 load();setInterval(()=>{if(!document.activeElement||document.activeElement.tagName!='INPUT')load()},2000);
