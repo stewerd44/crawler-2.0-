@@ -31,7 +31,7 @@ async function worker() {
     for (let t; on && (t = db.prepare("SELECT * FROM tasks WHERE status='queued' ORDER BY id LIMIT 1").get());) {
       db.prepare("UPDATE tasks SET status='running' WHERE id=?").run(t.id);
       const lg = []; logs.set(t.id, lg);
-      const flush = () => db.prepare('UPDATE tasks SET log=? WHERE id=?').run(JSON.stringify(lg.slice(-60)), t.id);
+      const flush = () => db.prepare('UPDATE tasks SET log=? WHERE id=?').run(JSON.stringify(lg.slice(-500)), t.id);
       let status;
       try {
         status = await runTask(JSON.parse(t.spec),
