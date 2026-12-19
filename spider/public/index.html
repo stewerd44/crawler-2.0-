@@ -7,7 +7,7 @@ button{background:#7c5cff;border:0;cursor:pointer}button.s{background:#2a2e38;pa
 .t{background:#1a1d24;border-radius:8px;padding:14px;margin-bottom:12px}.st{font-size:12px;padding:2px 8px;border-radius:10px;background:#2a2e38}
 .found{background:#1f6f3f}.running{background:#3b5bdb}.gave_up,.error{background:#8a3b3b}
 .r{border-left:3px solid #1f6f3f;padding-left:10px;margin:10px 0}.r a{color:#8ab4ff}.r p{margin:4px 0;color:#aaa;font-size:13px}
-pre{max-height:140px;overflow:auto;font-size:12px;color:#888;white-space:pre-wrap}label{font-size:12px;color:#999}
+pre{max-height:320px;overflow:auto;font-size:12px;color:#888;white-space:pre-wrap}label{font-size:12px;color:#999}
 #live{position:fixed;inset:0;z-index:10;background:#0f1115;display:none;flex-direction:column}#bar{display:flex;gap:10px;align-items:center;padding:8px 12px;background:#1a1d24;font-size:13px}#lu{flex:1;color:#888;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#fr{flex:1;width:100%;border:0;background:#fff}
 </style>
 <h1>🕷 Spider</h1><button id="power" onclick="togglePower()" style="font-size:16px;padding:8px 16px;cursor:pointer">…</button>
@@ -33,12 +33,16 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 f.onsubmit=async e=>{e.preventDefault();dismissed=false;const d=Object.fromEntries(new FormData(f));d.stopOnFirst=!d.all;
 const r=await fetch('/api/tasks',{method:'POST',body:JSON.stringify(d)});if(!r.ok)alert((await r.json()).error);load()};
 async function cancel(id){await fetch(`/api/tasks/${id}/cancel`,{method:'POST'});load()}
+const openLogs=new Set(),logScroll={};
+list.addEventListener('toggle',e=>{const d=e.target;if(d.tagName!='DETAILS'||!d.dataset.id)return;d.open?openLogs.add(d.dataset.id):openLogs.delete(d.dataset.id)},true);
+list.addEventListener('scroll',e=>{const p=e.target;if(p.tagName=='PRE'&&p.dataset.id)logScroll[p.dataset.id]={top:p.scrollTop,bottom:p.scrollTop+p.clientHeight>=p.scrollHeight-4}},true);
 async function load(){const ts=await (await fetch('/api/tasks')).json();
 list.innerHTML=ts.map(t=>`<div class=t><b>#${t.id} ${esc(t.query)}</b> <span class="st ${t.status.split(':')[0]}">${esc(t.status)}</span>
 ${['queued','running'].includes(t.status)?`<button class=s onclick=cancel(${t.id})>cancel</button>`:''}
 ${t.results.length?`<a class=s href=/api/export/${t.id} download style="font-size:12px;color:#8ab4ff">download</a>`:''}<div style="font-size:12px;color:#888">${t.pages} pages read · ${t.queued} queued</div>
 ${t.results.map(r=>`<div class=r><a href="${esc(r.url)}" target=_blank>${esc(r.title||r.url)}</a><p>${esc(r.snippet)}</p></div>`).join('')}
-<details><summary style="font-size:12px;color:#888">log</summary><pre>${esc(t.log.join('\n'))}</pre></details></div>`).join('')}
+<details data-id=${t.id}${openLogs.has(String(t.id))?' open':''}><summary style="font-size:12px;color:#888">log (${t.log.length})</summary><pre data-id=${t.id}>${esc(t.log.join('\n'))}</pre></details></div>`).join('');
+document.querySelectorAll('#list pre').forEach(p=>{const s=logScroll[p.dataset.id];p.scrollTop=s&&!s.bottom?s.top:p.scrollHeight})}
 let seq=0,raf,dismissed=false;x.onclick=()=>{dismissed=true;live_.style.display='none'};const live_=document.getElementById('live');
 function scroll(){cancelAnimationFrame(raf);const d=fr.contentDocument&&fr.contentDocument.scrollingElement;if(!d)return;d.scrollTop=0;
 (function step(){const e=fr.contentDocument&&fr.contentDocument.scrollingElement;if(!e)return;if(e.scrollTop+e.clientHeight<e.scrollHeight-1){e.scrollTop+=14;raf=requestAnimationFrame(step)}})()}
